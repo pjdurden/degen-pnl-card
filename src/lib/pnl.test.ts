@@ -65,7 +65,7 @@ describe("parseSwap", () => {
           tokenOutputs: [{ mint: "MEME", rawTokenAmount: { tokenAmount: "5000000", decimals: 6 } }],
         },
       },
-    });
+    }, "w");
     expect(s).not.toBeNull();
     expect(s!.solDelta).toBeCloseTo(-1);
     expect(s!.tokenDelta).toBeCloseTo(5);
@@ -82,7 +82,7 @@ describe("parseSwap", () => {
           tokenInputs: [{ mint: "MEME", rawTokenAmount: { tokenAmount: "5000000", decimals: 6 } }],
         },
       },
-    });
+    }, "w");
     expect(s!.solDelta).toBeCloseTo(2.5);
     expect(s!.tokenDelta).toBeCloseTo(-5);
   });
@@ -92,7 +92,7 @@ describe("parseSwap", () => {
       signature: "sig3",
       timestamp: 1000,
       events: { swap: { tokenInputs: [{ mint: "A", rawTokenAmount: { tokenAmount: "1", decimals: 0 } }] } },
-    });
+    }, "w");
     expect(s).toBeNull();
   });
 });

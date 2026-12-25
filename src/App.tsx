@@ -142,7 +142,7 @@ export function App() {
       )}
 
       <footer className="mt-auto text-center text-xs text-white/30">
-        Not financial advice. PnL is computed in SOL terms from SOL-quoted swaps; tokens still held are marked to
+        Not financial advice. PnL is computed in SOL terms from swaps; tokens still held are marked to
         current Jupiter prices.
       </footer>
     </div>

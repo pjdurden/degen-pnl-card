@@ -1,41 +1,53 @@
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 
-// Jupiter's keyless price API. Endpoints have moved around; try the lite host
-// first, then the legacy host. Any failure degrades gracefully to a fallback.
-const PRICE_HOSTS = ["https://lite-api.jup.ag/price/v2", "https://api.jup.ag/price/v2"];
+// Jupiter's Price API v3 (v2 now answers 404). It quotes USD only, takes at most
+// 50 mints per request and works without a key at a low rate.
+// https://developers.jup.ag/docs/price
+const PRICE_HOSTS = ["https://api.jup.ag/price/v3", "https://lite-api.jup.ag/price/v3"];
+const MAX_IDS = 50;
 
-const FALLBACK_SOL_USD = 150;
+export interface Prices {
+  solUsd: number;
+  /** SOL per token; mints Jupiter does not price are absent */
+  tokenSol: Record<string, number>;
+}
 
-async function jupPrice(ids: string[], vsToken?: string): Promise<Record<string, number>> {
-  if (ids.length === 0) return {};
-  const q = new URLSearchParams({ ids: ids.join(",") });
-  if (vsToken) q.set("vsToken", vsToken);
+async function usdPrices(ids: string[]): Promise<Record<string, number>> {
+  let failure = "";
   for (const host of PRICE_HOSTS) {
     try {
-      const res = await fetch(`${host}?${q.toString()}`);
-      if (!res.ok) continue;
-      const json = (await res.json()) as { data?: Record<string, { price?: string | number } | null> };
+      const res = await fetch(`${host}?${new URLSearchParams({ ids: ids.join(",") })}`);
+      if (!res.ok) {
+        failure = `HTTP ${res.status}`;
+        continue;
+      }
+      const json = (await res.json()) as Record<string, { usdPrice?: number } | null>;
       const out: Record<string, number> = {};
       for (const id of ids) {
-        const v = json.data?.[id]?.price;
-        out[id] = v == null ? 0 : Number(v);
+        const p = json[id]?.usdPrice;
+        if (typeof p === "number" && p > 0) out[id] = p;
       }
       return out;
-    } catch {
-      // try next host
+    } catch (e) {
+      failure = e instanceof Error ? e.message : String(e);
     }
   }
-  return Object.fromEntries(ids.map((id) => [id, 0]));
+  throw new Error(`Couldn't load live prices from Jupiter (${failure}). Try again in a minute.`);
 }
 
-/** Current USD price of SOL, with a static fallback if the API is unreachable. */
-export async function getSolUsd(): Promise<number> {
-  const p = await jupPrice([SOL_MINT]);
-  return p[SOL_MINT] > 0 ? p[SOL_MINT] : FALLBACK_SOL_USD;
-}
+/**
+ * Current SOL/USD and the price in SOL of each mint. Throws when prices can't be
+ * loaded: a guessed SOL price or a zero for every open position would put a
+ * wrong number on the card.
+ */
+export async function getPrices(mints: string[]): Promise<Prices> {
+  const ids = [SOL_MINT, ...new Set(mints.filter((m) => m && m !== SOL_MINT))];
+  const usd: Record<string, number> = {};
+  for (let i = 0; i < ids.length; i += MAX_IDS) Object.assign(usd, await usdPrices(ids.slice(i, i + MAX_IDS)));
 
-/** Current price (in SOL) of each mint. Missing/unpriced mints resolve to 0. */
-export async function getPricesSol(mints: string[]): Promise<Record<string, number>> {
-  const unique = [...new Set(mints)].filter((m) => m && m !== SOL_MINT);
-  return jupPrice(unique, SOL_MINT);
+  const solUsd = usd[SOL_MINT];
+  if (!solUsd) throw new Error("Jupiter returned no SOL price. Try again in a minute.");
+  const tokenSol: Record<string, number> = {};
+  for (const id of ids.slice(1)) if (usd[id]) tokenSol[id] = usd[id] / solUsd;
+  return { solUsd, tokenSol };
 }
